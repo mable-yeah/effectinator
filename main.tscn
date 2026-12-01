@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3 uid="uid://b2pp5oadsfg0y"]
+[gd_scene load_steps=19 format=3 uid="uid://b2pp5oadsfg0y"]
 
 [ext_resource type="Script" uid="uid://dyqf7pn2ws3l7" path="res://main_scene.gd" id="1_0xm2m"]
 [ext_resource type="Texture2D" uid="uid://c08jidw0wilxt" path="res://icon.svg" id="2_h2yge"]
@@ -56,7 +56,7 @@ var highlight = CodeHighlighter.new()
 
 
 func _ready() -> void:
-	keyword_list += shader_utility.function_names
+	keyword_list += shader_utility.util_func.keys()
 	highlight.number_color = Color('a1ffe0')
 	highlight.symbol_color = Color('abc9ff')
 	highlight.function_color = Color('57b3ff')
@@ -79,7 +79,7 @@ func is_hovered():
 func refresh():
 	%error_text.text = shader_loader.get_error_message()
 	if shader_loader.in_error_state:
-		set_error_line(shader_loader.corrected_error_line()) ; return
+		set_error_line(shader_loader.get_error_line()) ; return
 	set_all_lines()
 
 func set_all_lines():
@@ -97,7 +97,6 @@ func set_color(line_idx:int,match_color:Color):
 	if color == match_color:return
 	set_line_background_color(line_idx,match_color)
 
-
 func _gui_input(_event: InputEvent) -> void:
 	if Input.is_action_just_pressed('comment'): 
 		accept_event() ; comment() 
@@ -109,7 +108,6 @@ func _gui_input(_event: InputEvent) -> void:
 func copy_shader() -> void:
 	var code = shader_loader.define_shader(text,true).get_shader().get_code()
 	DisplayServer.clipboard_set(code) ; select_all()
-
 
 func comment() -> void:
 	if has_selection():
@@ -347,17 +345,91 @@ script/source = "extends ScrollContainer
 func _process(_delta):custom_minimum_size.y = get_window().size.y/1.8
 "
 
+[sub_resource type="GDScript" id="GDScript_5vw27"]
+script/source = "extends Button
+
+var url:LineEdit
+var window:Popup
+
+var last_url:String
+
+func _ready() -> void:
+	finalized.connect(func():window.hide())
+	
+	
+
+
+signal finalized()
+func _pressed() -> void:
+	url = LineEdit.new() ; window = Popup.new()
+	var confirm = Button.new()
+	
+	window.borderless = false ; window.unresizable = false
+	window.size = Vector2(450,200)
+	window.title = 'import from godotshaders.com !'
+	self.add_child(window)
+	
+	if !last_url.is_empty(): url.text = last_url
+	url.placeholder_text = godot_shaders_api.base_path.path_join('shader/shader_name/')
+	url.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	
+	confirm.text = 'import!'
+	confirm.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	confirm.focus_mode = Control.FOCUS_NONE
+	
+	window.add_child(url) ; window.add_child(confirm)
+	var window_y = url.size.y
+	confirm.position.y += window_y
+	window.size.y = window_y + confirm.size.y
+	
+	window.popup_centered()
+	window.popup_hide.connect(func(): window.queue_free())
+	confirm.pressed.connect(func():start_import(confirm))
+	url.text_changed.connect(func(new_text):last_url = new_text)
+
+func start_import(confirm_button:Button):
+	if url == null || window == null: return
+	if url.text.is_empty(): return
+	var api = godot_shaders_api.new(url.text)
+	add_child(api)
+	
+	confirm_button.disabled = true
+	get_tree().create_timer(1).timeout.connect(func(): confirm_button.disabled = false)
+	#usually the api/url (if valid) beats the timer else we let the user/me press ts again
+	
+	await api.finished_parsing
+	if !api.shader_code.is_empty():
+		var accept = AcceptDialog.new()
+		accept.dialog_text = 'warning! if the current code is in an un-saved layer, it will be deleted.'
+		accept.add_cancel_button('CANCEL IMPORT')
+		accept.close_requested.connect(func():accept.queue_free())
+		add_child(accept)
+		accept.popup_centered()
+		import_poppup(accept,api.shader_code)
+	api.queue_free() ; finalized.emit()
+
+func import_poppup(accept:AcceptDialog,shader_code:String):
+	await accept.confirmed
+	%reset.pressed.emit()
+	%code.text = shader_code
+	%code.text_changed.emit()
+"
+
 [sub_resource type="GDScript" id="GDScript_7mycd"]
 script/source = "extends Button
 
 
 var help_text = \"\"\"Effectinator is a project by mable d. \"yeah\"!! 
 
-shader_type headers are not needed
+shader_type headers are not needed,
 screen textures will not work as intended
 
 vertex() can be used to manipulate scale
 within the image
+
+top right is the \"value editor\"
+which allows the shader params to be edited and locked 
+(which makes them stay the same as long as the variable name exists)
 
 open image -
 drop image onto app
@@ -374,6 +446,9 @@ change canvas size, multiplicative/padding -
 change image size, in pixels -
 //image_size = [0.0,0.0]
 
+merge layer onto image (deletes layer entirely) - 
+apply button + ctrl
+
 copy raw shader code - 
 ctl + s
 
@@ -388,7 +463,7 @@ AVAILABLE INCLUDES:
 
 open source 4 ever <3
 https://github.com/mable-yeah/effectinator
-\"\"\" 
+VERSION: \"\"\" + ProjectSettings.get_setting('application/config/version')
 
 func _pressed() -> void:
 	var window := Popup.new()
@@ -407,6 +482,30 @@ func _pressed() -> void:
 	window.add_child(label)
 	window.popup_centered()
 	window.popup_hide.connect(func(): window.queue_free())
+"
+
+[sub_resource type="GDScript" id="GDScript_kek77"]
+script/source = "extends Button
+
+@onready var codepanel = $\"../codepanel\"
+var window := Popup.new()
+
+func _init():
+	window.borderless = false ; window.unresizable = false
+	window.title = 'value editor panel'
+	self.add_child(window)
+
+
+func _pressed() -> void:
+	var original_width = codepanel.split_offset
+	codepanel.split_offset = 10000 #shhh, idk i just need this offscreen
+	window.size = Vector2(450,400)
+	window.popup_centered()
+	
+	window.popup_hide.connect(func(): 
+		window.hide()
+		codepanel.split_offset = original_width
+		)
 "
 
 [node name="Node2D" type="Control"]
@@ -475,14 +574,13 @@ texture = ExtResource("2_h2yge")
 [node name="codepanel" type="HSplitContainer" parent="."]
 custom_minimum_size = Vector2(500, 0)
 layout_mode = 1
-anchors_preset = 11
-anchor_left = 1.0
+anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = -500.0
-grow_horizontal = 0
+offset_left = 208.0
+grow_horizontal = 2
 grow_vertical = 2
-split_offset = 250
+split_offset = 655
 
 [node name="Container" type="Container" parent="codepanel"]
 layout_mode = 2
@@ -583,13 +681,14 @@ focus_mode = 0
 edit_intensity = false
 script = SubResource("GDScript_1bvp3")
 
-[node name="merge" type="Button" parent="Control/Panel/VBoxContainer"]
+[node name="apply" type="Button" parent="Control/Panel/VBoxContainer"]
 unique_name_in_owner = true
 material = SubResource("ShaderMaterial_0xm2m")
 layout_mode = 2
-tooltip_text = "merges the current context onto the image"
+tooltip_text = "applies  the current context onto the image
+"
 focus_mode = 0
-text = "merge"
+text = "apply"
 
 [node name="layer" type="Button" parent="Control/Panel/VBoxContainer"]
 unique_name_in_owner = true
@@ -606,7 +705,7 @@ focus_mode = 0
 text = "exit contex"
 
 [node name="sub scroll" type="ScrollContainer" parent="Control/Panel/VBoxContainer"]
-custom_minimum_size = Vector2(0, 400)
+custom_minimum_size = Vector2(0, 350)
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_h2yge")
 script = SubResource("GDScript_lquwl")
@@ -616,6 +715,15 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(200, 0)
 layout_mode = 2
 size_flags_horizontal = 6
+
+[node name="import" type="Button" parent="Control/Panel/VBoxContainer"]
+unique_name_in_owner = true
+material = SubResource("ShaderMaterial_0xm2m")
+layout_mode = 2
+tooltip_text = "imports from godot shaders"
+focus_mode = 0
+text = "import"
+script = SubResource("GDScript_5vw27")
 
 [node name="export" type="Button" parent="Control/Panel/VBoxContainer"]
 unique_name_in_owner = true
@@ -650,7 +758,26 @@ offset_right = 33.0
 grow_vertical = 0
 scale = Vector2(0.8, 0.8)
 pivot_offset = Vector2(0, 31)
+tooltip_text = "help panel"
 focus_mode = 0
 mouse_default_cursor_shape = 16
 text = "?"
 script = SubResource("GDScript_7mycd")
+
+[node name="value panel" type="Button" parent="."]
+unique_name_in_owner = true
+z_index = 4096
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -33.0
+offset_bottom = 31.0
+grow_horizontal = 0
+scale = Vector2(0.8, 0.8)
+pivot_offset = Vector2(0, 31)
+tooltip_text = "value editor panel"
+focus_mode = 0
+mouse_default_cursor_shape = 16
+text = "|<"
+script = SubResource("GDScript_kek77")

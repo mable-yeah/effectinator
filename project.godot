@@ -11,6 +11,7 @@ config_version=5
 [application]
 
 config/name="effectinator"
+config/version="1.0.0"
 run/main_scene="uid://b2pp5oadsfg0y"
 config/features=PackedStringArray("4.5", "Forward Plus")
 boot_splash/bg_color=Color(0, 0, 0, 1)
@@ -23,6 +24,10 @@ config/icon="res://icon.svg"
 
 window/size/sharp_corners=true
 window/vsync/vsync_mode=2
+
+[editor_plugins]
+
+enabled=PackedStringArray()
 
 [input]
 

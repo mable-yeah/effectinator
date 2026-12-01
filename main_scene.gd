@@ -15,7 +15,7 @@ var last_index:int = -1
 
 
 func _ready() -> void:
-	%merge.pressed.connect(rewrite_pass)
+	%apply.pressed.connect(rewrite_pass)
 	%layer.pressed.connect(instance_layer)
 	%reset.pressed.connect(set_context)
 	%export.pressed.connect(export_dialog)
@@ -373,7 +373,7 @@ func set_context(code:String = '', index:int = -1) -> void:
 var alpha_helper:alpha_fix = alpha_fix.new()
 
 func rewrite_pass() -> void:
-	if last_index >= 0 and not Input.is_action_pressed('ui_ctrl'):
+	if last_index >= 0 and Input.is_action_pressed('ui_ctrl'):
 		var layer = layers.get(last_index)
 		layer.erase_requested.emit()
 	
