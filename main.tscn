@@ -353,10 +353,12 @@ var window:Popup
 
 var last_url:String
 
+func _init() -> void:
+	if !OS.has_feature('web'): return
+	visible = false
+
 func _ready() -> void:
 	finalized.connect(func():window.hide())
-	
-	
 
 
 signal finalized()
@@ -420,7 +422,7 @@ script/source = "extends Button
 
 
 var help_text = \"\"\"Effectinator is a project by mable d. \"yeah\"!! 
-
+%w
 shader_type headers are not needed,
 screen textures will not work as intended
 
@@ -463,7 +465,15 @@ AVAILABLE INCLUDES:
 
 open source 4 ever <3
 https://github.com/mable-yeah/effectinator
-VERSION: \"\"\" + ProjectSettings.get_setting('application/config/version')
+
+VERSION: %v
+\"\"\"
+
+var version = ProjectSettings.get_setting('application/config/version')
+
+var web_note = 'note: the web build has missing features compared to a compiled desktop build.
+(such as web lacking godotshader.com imports and generally being slower)\\n'
+
 
 func _pressed() -> void:
 	var window := Popup.new()
@@ -477,7 +487,11 @@ func _pressed() -> void:
 	label.get_child(0).queue_free() ; label.set_script(null)
 	label.placeholder_text = '' ; label.set_anchors_preset(Control.PRESET_FULL_RECT)
 	
-	label.text = help_text % ',\\n'.join(shader_utility.function_names)
+	var this_help = help_text.replace('%w',web_note if OS.has_feature('web') else '')
+	this_help = this_help.replace('%v',version)
+	this_help = this_help.replace('%s',',\\n'.join(shader_utility.function_names))
+	
+	label.text = this_help
 	
 	window.add_child(label)
 	window.popup_centered()
@@ -497,15 +511,27 @@ func _init():
 
 
 func _pressed() -> void:
+	var shader_material = %sprite.material
+	var param = shader_variant_helper.runtime_shader_param(shader_material)
 	var original_width = codepanel.split_offset
+	
+	var label = Label.new()
+	var this_text = ''
+	for p in param:
+		this_text += ',%s\\n' % p.debug_format()
+	label.text = this_text
+	
+	window.add_child(label)
 	codepanel.split_offset = 10000 #shhh, idk i just need this offscreen
 	window.size = Vector2(450,400)
 	window.popup_centered()
 	
-	window.popup_hide.connect(func(): 
-		window.hide()
-		codepanel.split_offset = original_width
-		)
+	
+	
+	
+	await window.popup_hide
+	label.queue_free()
+	codepanel.split_offset = original_width
 "
 
 [node name="Node2D" type="Control"]
