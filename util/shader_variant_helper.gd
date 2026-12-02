@@ -7,7 +7,8 @@ static func runtime_shader_param(shader_mat:ShaderMaterial) -> Array[shader_unif
 	var names:Array[shader_uniform]
 	for uniform in uniform_list:
 		if uniform.name == '____________': continue
-		var param = shader_uniform.new(uniform.name,uniform.type)
+		var current_value = shader_mat.get_shader_parameter(uniform.name)
+		var param = shader_uniform.new(uniform.name,uniform.type,current_value)
 		param = get_default_param_state(shader_code,param)
 		names.append(param)
 	return names
@@ -31,6 +32,8 @@ class shader_uniform:
 	var name:String
 	var type:Variant.Type
 	var value_string:String
+	var current_value:Variant
+	
 	
 	var default_value:Variant:
 		get():
@@ -40,8 +43,8 @@ class shader_uniform:
 		get():
 			return type_string(type).replace('Vector','vec')
 
-	func _init(p_name:String,p_type:int) -> void:
-		name = p_name ; type = p_type as Variant.Type
+	func _init(p_name:String,p_type:int,p_current:Variant) -> void:
+		name = p_name ; type = p_type as Variant.Type ; current_value = p_current
 	
 	func debug_format():
 		return 'name: %s, type: %s, default value: %s' % [name, type_strung,default_value]

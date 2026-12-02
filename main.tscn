@@ -1,7 +1,28 @@
-[gd_scene load_steps=19 format=3 uid="uid://b2pp5oadsfg0y"]
+[gd_scene load_steps=21 format=3 uid="uid://b2pp5oadsfg0y"]
 
 [ext_resource type="Script" uid="uid://dyqf7pn2ws3l7" path="res://main_scene.gd" id="1_0xm2m"]
 [ext_resource type="Texture2D" uid="uid://c08jidw0wilxt" path="res://icon.svg" id="2_h2yge"]
+
+[sub_resource type="Shader" id="Shader_h2yge"]
+code = "shader_type canvas_item;
+uniform bool awgwegwae;
+void vertex() {
+	// Called for every vertex the material is visible on.
+}
+
+void fragment() {
+	// Called for every pixel the material is visible on.
+}
+
+//void light() {
+//	// Called for every pixel for every light affecting the CanvasItem.
+//	// Uncomment to replace the default light processing function with this one.
+//}
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_7mycd"]
+shader = SubResource("Shader_h2yge")
+shader_parameter/awgwegwae = false
 
 [sub_resource type="GDScript" id="GDScript_h2yge"]
 script/source = "extends TextureRect
@@ -504,6 +525,8 @@ script/source = "extends Button
 @onready var codepanel = $\"../codepanel\"
 var window := Popup.new()
 
+const vector = [TYPE_VECTOR2,TYPE_VECTOR3,TYPE_VECTOR4,TYPE_VECTOR2I,TYPE_VECTOR3,TYPE_VECTOR4I]
+
 func _init():
 	window.borderless = false ; window.unresizable = false
 	window.title = 'value editor panel'
@@ -511,30 +534,114 @@ func _init():
 
 
 func _pressed() -> void:
-	var shader_material = %sprite.material
-	var param = shader_variant_helper.runtime_shader_param(shader_material)
 	var original_width = codepanel.split_offset
 	
-	var label = Label.new()
-	var this_text = ''
-	for p in param:
-		this_text += ',%s\\n' % p.debug_format()
-	label.text = this_text
-	
-	window.add_child(label)
 	codepanel.split_offset = 10000 #shhh, idk i just need this offscreen
-	window.size = Vector2(450,400)
+	window.size = Vector2(250,400)
 	window.popup_centered()
-	
-	
-	
-	
+	var doodads = create_panel_doodads()
 	await window.popup_hide
-	label.queue_free()
 	codepanel.split_offset = original_width
+	doodads.queue_free()
+
+func create_panel_doodads():
+	var shader_material = %sprite.material
+	var shader_params = shader_variant_helper.runtime_shader_param(shader_material)
+	var root = VBoxContainer.new()
+	root.size = window.size
+	window.add_child(root)
+	
+	for uniform in shader_params:
+		var item_value = uniform.current_value if uniform.current_value != null else uniform.default_value
+		var item:Object = create_element(uniform.type,item_value)
+		if item == null: continue
+		item.focus_mode = FocusMode.FOCUS_NONE
+		root.add_child(item)
+		
+		if !item.has_signal('on_edit'): continue
+		item.on_edit.connect(func(value):set_value(uniform.name,value))
+
+	return root
+
+func set_value(param_name:String,param_value:Variant):
+	%sprite.material.set_shader_parameter('%s' % param_name,param_value)
+
+func create_element(type:Variant.Type,default_value:Variant):
+	match type:
+		TYPE_INT:
+			var spin = spin_element.new()
+			if default_value != null: spin.value = default_value
+			return spin
+		TYPE_FLOAT:
+			var spin = spin_element.new()
+			spin.step = 0.01
+			if default_value != null: spin.value = default_value
+			return spin
+		TYPE_BOOL:
+			var check = check_element.new()
+			if default_value != null: check.button_pressed = default_value
+			return check
+		_:
+			
+			if type in vector: #my silly trick
+				var vector_type = vector.find(type)
+				var vec = vector_element.new()
+				vec.integer = vector_type > 3
+				vec.vector_size = [2,3,4][vector_type % 3]
+				if default_value != null: vec.value = default_value
+				return vec
+			
+			var label = Label.new()
+			label.text = 'unsupported uniform: \"%s\"' % type_string(type)
+			return label
+
+
+class spin_element extends SpinBox: 
+	signal on_edit(value)
+	
+	func _init():
+		max_value = 10000 ; min_value = -10000
+		value_changed.connect(func(new_value): on_edit.emit(new_value))
+
+class check_element extends CheckBox: 
+	signal on_edit(value)
+	
+	func _init():
+		toggled.connect(func(new_value): on_edit.emit(new_value))
+
+class vector_element extends HBoxContainer:
+	signal on_edit(value)
+	
+	#just dont do anything that isnt a vector..
+	var value:Variant 
+	
+	var integer := false
+	var vector_size:int = 2
+	var vector:Array[spin_element]
+	const axis_name = ['x','y','z','w']
+	
+	func _ready() -> void:
+		vector.resize(vector_size)
+
+		for i in vector.size():
+			var axis = spin_element.new()
+			vector[i] = axis 
+			if !integer:  axis.step = 0.01
+			
+			axis.on_edit.connect(
+				func(new_value): 
+				value[axis_name[i]] = new_value
+				on_edit.emit(value)
+				)
+			
+			#my even sillier trick is that you can address each direction in a vector
+			#kind of like normal values in objects .. basically like Vector2.ZERO['x']
+			axis.value = value[axis_name[i]] 
+			add_child(axis)
 "
 
 [node name="Node2D" type="Control"]
+material = SubResource("ShaderMaterial_7mycd")
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -621,8 +728,10 @@ theme_override_styles/normal = SubResource("StyleBoxFlat_0xm2m")
 theme_override_styles/focus = SubResource("StyleBoxFlat_0xm2m")
 theme_override_styles/read_only = SubResource("StyleBoxFlat_0xm2m")
 theme_override_styles/completion = SubResource("StyleBoxFlat_0xm2m")
-text = "void fragment(){
-	COLOR.a = 0.5;
+text = "uniform float alpha = 0.5;
+
+void fragment(){
+	COLOR.a = alpha;
 }"
 placeholder_text = "void fragment(){
 }

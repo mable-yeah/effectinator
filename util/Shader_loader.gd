@@ -39,7 +39,6 @@ static func define_shader(Shader_code:String,ignore_errors:bool = false) -> Shad
 
 
 
-
 ##returns the latest attempted shader error, or blank
 static func get_error() -> String:
 	if !in_error_state: this_logger.current_shader_error = ''
@@ -123,6 +122,7 @@ static func _inject_fallback(Shader_code,ignore_errors):
 
 
 class shader_layer extends Shader:
+	
 	var has_error:bool:
 		get():
 			return get_shader_uniform_list().is_empty()
