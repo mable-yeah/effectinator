@@ -13,27 +13,44 @@ static func runtime_shader_param(shader_mat:ShaderMaterial) -> Array[shader_unif
 		names.append(param)
 	return names
 
-static func get_default_param_state(p_code:String,param:shader_uniform) -> shader_uniform:
-	var expr = '(uniform\\s+%s\\s+%s\\s+=)(.+)(?=;)' % [param.type_strung,param.name]
+static func get_default_param_state(p_code:String,param:shader_uniform,override := '') -> shader_uniform:
+	var type  = param.type_strung if override.is_empty() else override
+	if type == 'Color': #need this to catch colors specifically
+		var value:shader_uniform = param
+		var val_str = param.value_string
+		for i in ['vec3','vec4']:
+			value = get_default_param_state(p_code,param,i)
+			if value.value_string != val_str: 
+				value.value_string = color_format(value.value_string.replace(i,''))
+				break
+		return value
+	
+	var expr = '(uniform\\s+%s\\s+%s(\\s+:.+)?\\s+=)(.+)(?=;)' % [type,param.name]
 	var regexr = RegEx.create_from_string(expr)
 	var search = regexr.search(p_code)
 	
-	if search == null: return param
-	var default = search.get_string(2)
+	if search == null: 
+		return param
+	var default = search.get_string(search.get_group_count())
 	if default == null: return param
-	
 	default = default.strip_edges()
 	param.value_string = default
 	return param
 	#usually the second capturing group should be the default value but if it isnt,
 	#then ... farkkk bro idk
 
+static func color_format(value:String) -> String:
+	value = value.remove_chars('()')
+	var split = value.split(',',false)
+	if split.size() != 4: split.append('1')
+	return 'Color(%s)' % ', '.join(split)
+	#(0,0,0,0) -> (0, 0, 0, 0) str_to_var is picky abt this
+
 class shader_uniform: 
 	var name:String
 	var type:Variant.Type
 	var value_string:String
 	var current_value:Variant
-	
 	
 	var default_value:Variant:
 		get():
