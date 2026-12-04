@@ -1,4 +1,4 @@
-[gd_scene load_steps=19 format=3 uid="uid://b2pp5oadsfg0y"]
+[gd_scene load_steps=21 format=3 uid="uid://b2pp5oadsfg0y"]
 
 [ext_resource type="Script" uid="uid://dyqf7pn2ws3l7" path="res://main_scene.gd" id="1_0xm2m"]
 [ext_resource type="Texture2D" uid="uid://c08jidw0wilxt" path="res://icon.svg" id="2_h2yge"]
@@ -312,6 +312,13 @@ func _process(_delta: float) -> void:
 	visible = text != ''
 "
 
+[sub_resource type="Shader" id="Shader_h2yge"]
+code = "shader_type canvas_item;
+"
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_7mycd"]
+shader = SubResource("Shader_h2yge")
+
 [sub_resource type="GDScript" id="GDScript_1bvp3"]
 script/source = "extends ColorPickerButton
 
@@ -502,7 +509,9 @@ func _pressed() -> void:
 script/source = "extends Button
 
 @onready var codepanel = $\"../codepanel\"
+
 var window := Popup.new()
+var window_position := Vector2.ZERO
 
 const vector = [TYPE_VECTOR2,TYPE_VECTOR3,TYPE_VECTOR4,TYPE_VECTOR2I,TYPE_VECTOR3,TYPE_VECTOR4I]
 
@@ -511,18 +520,35 @@ func _init():
 	window.title = 'value editor'
 	self.add_child(window)
 
-
+var pannel_doodad = null
 func _pressed() -> void:
 	var original_width = codepanel.split_offset
-	
 	codepanel.split_offset = 10000 #shhh, idk i just need this offscreen
 	window.size = Vector2(250,400)
-	window.popup_centered()
+	window.popup_window = false
 	
-	var doodads = create_panel_doodads()
-	await window.popup_hide
-	codepanel.split_offset = original_width
-	doodads.queue_free()
+	if window_position == Vector2.ZERO:
+		window.popup_centered()
+	else:
+		window.position = window_position
+		window.popup()
+	
+
+	pannel_doodad = create_panel_doodads()
+	disabled = true
+	
+	window.popup_hide.connect(
+		func():
+			codepanel.split_offset = original_width
+			if pannel_doodad != null : pannel_doodad.queue_free()
+			disabled = false
+	)
+
+func _process(_delta: float) -> void:
+	if !window.is_visible():return
+	if Vector2(window.position) == window_position:return
+	window_position = window.position
+
 
 func create_panel_doodads():
 	var shader_material = %sprite.material
@@ -533,7 +559,7 @@ func create_panel_doodads():
 	
 	for uniform in shader_params:
 		var item_value = uniform.current_value if uniform.current_value != null else uniform.default_value
-		var item:Object = create_element(uniform.type,item_value)
+		var item:Object = create_element(uniform.hint_string,uniform.type,item_value)
 		
 		if item == null: continue
 		
@@ -555,16 +581,25 @@ func create_panel_doodads():
 func set_value(param_name:String,param_value:Variant):
 	%sprite.material.set_shader_parameter('%s' % param_name,param_value)
 
-func create_element(type:Variant.Type,default_value:Variant):
+
+func create_element(hint_string:String,type:Variant.Type,default_value:Variant):
 	match type:
 		TYPE_INT:
 			var spin = spin_element.new()
 			if default_value != null: spin.value = default_value
+			if hint_string: 
+				var this_range = get_range_str(hint_string)
+				spin.max_value = this_range.max ; spin.min_value = this_range.min
+			
 			return spin
 		TYPE_FLOAT:
 			var spin = spin_element.new()
 			spin.step = 0.01
 			if default_value != null: spin.value = default_value
+			if hint_string: 
+				var this_range = get_range_str(hint_string)
+				print(this_range)
+				spin.max_value = this_range.max ; spin.min_value = this_range.min
 			return spin
 		TYPE_BOOL:
 			var check = check_element.new()
@@ -574,6 +609,10 @@ func create_element(type:Variant.Type,default_value:Variant):
 			var color = color_element.new()
 			if default_value != null: color.color = default_value
 			return color
+		TYPE_OBJECT:
+			if hint_string == 'Texture2D':
+				var sampler = sampler_element.new()
+				return sampler
 	
 	if type in vector:
 		var vector_type = vector.find(type)
@@ -583,8 +622,12 @@ func create_element(type:Variant.Type,default_value:Variant):
 		if default_value != null: vec.value = default_value
 		return vec
 	
-	printerr('unsupported uniform: \"%s\"' % type_string(type))
+	printerr('unsupported uniform: \"%s%s\"' % [type_string(type),'(%s)' % hint_string if !hint_string.is_empty() else ''])
 	return null
+
+func get_range_str(hint_string:String) -> Dictionary:
+	var split = hint_string.split(',')
+	return {'min':str_to_var(split[0]),'max':str_to_var(split[1])}
 
 class spin_element extends SpinBox: 
 	signal on_edit(value)
@@ -626,6 +669,38 @@ class color_element extends ColorPickerButton:
 		if event is InputEventMouseButton and event.button_index == 2: 
 			DisplayServer.clipboard_set(str(color))
 
+class sampler_element extends HBoxContainer:
+	signal on_edit(value)
+	var preview := TextureRect.new()
+	var button := Button.new()
+	
+	func _init() -> void:
+		button.text = 'import sampler'
+		button.focus_mode = Control.FOCUS_NONE
+		preview.texture = preload('res://icon.svg')
+		preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		preview.custom_minimum_size = Vector2(50,30)
+		preview.clip_contents = true
+		
+		add_child(preview)
+		add_child(button)
+		button.pressed.connect(image_dialog)
+
+	func image_dialog():
+		var dialog = file_utility.get_dialog(self)
+		dialog.title = 'pick an image file'
+		dialog.access = FileDialog.ACCESS_FILESYSTEM
+		dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+		
+		var formats = file_utility.get_supported()
+		dialog.set_filters(formats)
+		dialog.popup()
+		dialog.file_selected.connect(func(path):
+			var texture = file_utility.load_image(path)
+			preview.texture = texture
+			on_edit.emit(texture)
+		)
 
 class vector_element extends HBoxContainer:
 	signal on_edit(value)
@@ -793,6 +868,7 @@ text_overrun_behavior = 3
 script = SubResource("GDScript_272bh")
 
 [node name="Control" type="Control" parent="."]
+material = SubResource("ShaderMaterial_7mycd")
 custom_minimum_size = Vector2(200, 0)
 layout_mode = 1
 anchors_preset = 9

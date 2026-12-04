@@ -122,7 +122,6 @@ static func _inject_fallback(Shader_code,ignore_errors):
 
 
 class shader_layer extends Shader:
-	
 	var has_error:bool:
 		get():
 			return get_shader_uniform_list().is_empty()

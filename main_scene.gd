@@ -34,37 +34,17 @@ func _ready() -> void:
 	apply_shader()
 
 
-func get_dialog() -> Variant:
-	var dialog = FileDialog.new() 
-	if OS.get_name() == 'Web':
-		dialog.free()
-		dialog =  FileDialog_web.new()
-	
-	add_child(dialog)
-	dialog.use_native_dialog = true
-
-	dialog.close_requested.connect(
-		func(): dialog.call_deferred("queue_free")
-	)
-	dialog.canceled.connect(
-		func(): dialog.call_deferred("queue_free")
-	)
-	return dialog
 
 
 
 func export_dialog():
-	var dialog = get_dialog()
+	var dialog = file_utility.get_dialog(self)
 	dialog.title = 'pick a location to save the image'
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	
-	var formats = supported_formats.keys()
-	for i in formats.size():
-		var format = formats[i]
-		format = '*.%s' % format
-		formats[i] = format
-	
+	var formats = file_utility.get_supported()
+
 	if dialog is FileDialog_web: 
 		formats.resize(1) ; dialog.set_data(save_image(''))
 		
@@ -82,7 +62,7 @@ func export_dialog():
 
 
 func project_save_dialog(data:String):
-	var dialog = get_dialog()
+	var dialog = file_utility.get_dialog(self)
 	dialog.title = 'pick a location to save the project'
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
@@ -99,8 +79,6 @@ func project_save_dialog(data:String):
 			var file = FileAccess.open(path,FileAccess.WRITE)
 			file.store_string(data) ; file.close()
 	)
-	
-
 
 func format_project():
 	var layers_data:PackedStringArray = []
@@ -122,7 +100,7 @@ func format_project():
 
 func load_project():
 	%code.set_caret_line(0) ; %code.set_caret_column(0)
-	var dialog = get_dialog()
+	var dialog = file_utility.get_dialog(self)
 	dialog.title = 'pick a .eff file'
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
@@ -176,25 +154,8 @@ func load_project():
 			set_context()
 	)
 
-
-var supported_formats:Dictionary[String,format_container] = {
-	'png':format_container.new('load_png_from_buffer','save_png'),
-	'jpg':format_container.new('load_jpg_from_buffer','save_jpg')
-}
-
-
-class format_container:
-	#both of these method strings should exist in Image
-	var read:String
-	var write:String
-	
-	func _init(p_read:String,p_write:String) -> void:
-		read = p_read
-		write = p_write
-
-
 func on_file_dropped(files:PackedStringArray):
-	var extensions = supported_formats.keys()
+	var extensions = file_utility.supported_formats.keys()
 	if files.size() == 0: return
 	for file in files: #if a whole bunch are dropped in, just get the first valid one
 		if !extensions.has(file.get_extension()): continue
@@ -203,44 +164,12 @@ func on_file_dropped(files:PackedStringArray):
 	printerr('no dropped file had any supported format')
 
 func load_image(path:String):
-	if !FileAccess.file_exists(path): printerr("file doesn't exist %s" % path.get_basename()) ; return 
-	var Read = FileAccess.open(path,FileAccess.READ)
-	if Read == null: printerr(error_string(FileAccess.get_open_error())) ; return
-		
-	var Data = Read.get_buffer(Read.get_length())
-	var image = Image.new()
-	
-	var function = supported_formats.get(path.get_extension(),null)
-	if function == null: 
-		printerr('could not find a valid read function for "%s"' % path.get_extension())
-		return
-	image.call(function.read,Data)
-	Read.close()
-	
-	image.generate_mipmaps()
-	var texture = ImageTexture.create_from_image(image)
-	
+	var texture = file_utility.load_image(path)
 	%sprite.texture = texture
 	apply_shader()
 
-func save_image(path):
-	var image:Image = %sprite.texture.get_image()
-	image.clear_mipmaps()
-	image.convert(Image.FORMAT_RGBA8)
-	
-	if path == '':
-		var buffer = image.save_png_to_buffer()
-		return Marshalls.raw_to_base64(buffer)
-		#if the path is blank instead send in data, as JS doesnt return paths
-		#so we do it backwards/before calling the file explorer
-	
-	var function = supported_formats.get(path.get_extension(),null)
-	if function == null: 
-		printerr('could not find a valid write function for "%s"' % path.get_extension())
-		return
-	var save_call = image.call(function.write,path)
-	
-	if save_call != Error.OK: print(error_string(save_call))
+func save_image(path:String):
+	file_utility.save_image(path,%sprite.texture)
 
 
 func _process(_delta: float) -> void:
