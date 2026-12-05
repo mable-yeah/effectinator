@@ -1,5 +1,4 @@
-class_name Layer
-extends HBoxContainer
+class_name Layer extends HBoxContainer
 
 signal code_requested
 signal erase_requested
@@ -8,8 +7,9 @@ signal erase_requested
 var code:String
 var Name:Button = Button.new()
 var Erase:Button = Button.new()
-var index:int = -1
 
+var stored_param:Array[shader_variant_helper.shader_uniform]
+var index:int = -1
 
 func _ready() -> void:
 	Erase.focus_mode = Control.FOCUS_NONE ; Name.focus_mode = Control.FOCUS_NONE

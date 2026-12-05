@@ -1,5 +1,10 @@
 class_name main_scene extends Control
 
+
+const default_project_name = 'untitled project*'
+var current_project_name = default_project_name
+var last_accessed_location = ''
+
 var viewport:Image:
 	get():
 		return %SubViewport.get_texture().get_image()
@@ -13,6 +18,7 @@ var current_code:String:
 var layers:Array[Layer]
 var last_index:int = -1
 
+var alpha_helper:alpha_fix = alpha_fix.new()
 
 func _ready() -> void:
 	%apply.pressed.connect(rewrite_pass)
@@ -24,9 +30,14 @@ func _ready() -> void:
 	
 	%code.text_changed.connect(
 		func():
-			var text = %code.text
+			var index = last_index ; var text = %code.text
+			%"value panel".disabled = true
 			await get_tree().create_timer(1.5).timeout
+			if last_index != index:
+				%"value panel".disabled = false ; return
 			if %code.text != text: return
+			
+			%"value panel".disabled = false
 			apply_shader()
 	)
 	
@@ -67,17 +78,22 @@ func project_save_dialog(data:String):
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	
+	dialog.current_dir = last_accessed_location
+	dialog.current_file = current_project_name
+	
 	dialog.set_filters(['*.eff']) #just bullshitting
 	
 	if dialog is FileDialog_web:
 		dialog.set_data(data)
 	dialog.popup()
 	dialog.file_selected.connect(
-		func(path):
+		func(path:String):
 			dialog.call_deferred("queue_free")
 			if path == '':return
 			var file = FileAccess.open(path,FileAccess.WRITE)
 			file.store_string(data) ; file.close()
+			last_accessed_location = path.get_base_dir()
+			current_project_name = path.get_file().get_basename()
 	)
 
 func format_project():
@@ -104,10 +120,15 @@ func load_project():
 	dialog.title = 'pick a .eff file'
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	
+	dialog.current_dir = last_accessed_location
+	dialog.current_file = ('%s.eff' % current_project_name) \
+	if default_project_name != current_project_name else ''
+	
 	dialog.set_filters(['*.eff']) #just bullshitting
 	dialog.popup()
 	dialog.file_selected.connect(
-		func(path):
+		func(path:String):
 			var file_text:String = path
 			dialog.call_deferred("queue_free")
 			
@@ -118,12 +139,10 @@ func load_project():
 					return
 				file_text = file.get_as_text()
 			
-			for layer in layers:
-				layer.free()
+			for layer in layers: layer.free()
 			layers.clear()
 			
 			var data:Dictionary = JSON.parse_string(file_text)
-			
 			var stored_layers:Array = data.get('layers',[])
 			var image_data:PackedByteArray = data.get('data',PackedByteArray([0,0,0,0]).hex_encode()).hex_decode()
 			var image_size:Array = data.get('size',[0.0,0.0])
@@ -151,7 +170,10 @@ func load_project():
 				layer = JSON.parse_string(layer)
 				if !(layer is Dictionary): continue
 				instance_layer(layer)
-			set_context()
+			
+			set_context('',-1,false)
+			last_accessed_location = path.get_base_dir()
+			current_project_name = path.get_file().get_basename()
 	)
 
 func on_file_dropped(files:PackedStringArray):
@@ -175,7 +197,7 @@ func save_image(path:String):
 func _process(_delta: float) -> void:
 	$CenterContainer.pivot_offset = $CenterContainer.size/2.0
 	%reset.disabled = last_index == -1
-	DisplayServer.window_set_title(monitor())
+	DisplayServer.window_set_title('%s | %s' % [current_project_name,monitor()])
 
 func monitor() -> String:
 	if not OS.has_feature("editor"): return 'effectinator!! ^-^'
@@ -195,6 +217,8 @@ func apply_shader(shader_code:String = current_code,idx:int = last_index):
 		var layer = layers.get(idx)
 		layer.code = shader_code
 		layer.set_layer_name(get_layer_name(layer.index))
+	apply_layer_param()
+	%"value panel".recontext()
 
 func instance_layer(map:Dictionary = {}):
 	last_index = layers.size()
@@ -295,11 +319,40 @@ func _unhandled_input(event: InputEvent) -> void:
 		vector -= zoom
 	$CenterContainer.scale = clamp(vector,Vector2(0.05,0.05),Vector2(200,200))
 
-func set_context(code:String = '', index:int = -1) -> void:
-	current_code = code ; last_index = index ; apply_shader()
+func set_context(code:String = '', index:int = -1,store:bool = true) -> void:
+	if store: store_layer_param()
+	current_code = code ; last_index = index
+	apply_shader()
 
 
-var alpha_helper:alpha_fix = alpha_fix.new()
+#had to do this because the value panel only reacts/applies shader values when its open
+#so it never really knows about layers n stuff, just how to modify it
+func store_layer_param():
+	if !(last_index in range(layers.size())): return
+	var layer = layers.get(last_index)
+	if layer == null: return
+	layer.stored_param = shader_variant_helper.runtime_shader_param(%sprite.material)
+
+func apply_layer_param():
+	if !(last_index in range(layers.size())): return
+	
+	var layer = layers.get(last_index)
+	var by_name = {}
+	
+	if %sprite.material == null || layer == null: return
+	if layer.stored_param.is_empty(): return
+	
+	for param in layer.stored_param:
+		by_name[param.name] = param
+	
+	for param in shader_variant_helper.runtime_shader_param(%sprite.material):
+		var stored = by_name.get(param.name)
+		if stored == null: continue
+		if stored.type != param.type: return
+		%sprite.material.set_shader_parameter(param.name,stored.current_value)
+	layer.stored_param = shader_variant_helper.runtime_shader_param(%sprite.material)
+
+
 
 func rewrite_pass() -> void:
 	if last_index >= 0 and Input.is_action_pressed('ui_ctrl'):

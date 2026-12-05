@@ -438,7 +438,7 @@ within the image
 
 top right is the \"value editor\"
 which allows the shader params to be modified without code as long as they are uniforms
-(do note these aren't permanent and most actions will reload the shader)
+(do note these values will not save to .eff / are session specific)
 
 open image -
 drop image onto app
@@ -521,6 +521,7 @@ func _init():
 	self.add_child(window)
 
 var pannel_doodad = null
+
 func _pressed() -> void:
 	var original_width = codepanel.split_offset
 	codepanel.split_offset = 10000 #shhh, idk i just need this offscreen
@@ -536,19 +537,28 @@ func _pressed() -> void:
 
 	pannel_doodad = create_panel_doodads()
 	disabled = true
-	
+	codepanel.dragging_enabled = false
+	%code.editable = false
 	window.popup_hide.connect(
 		func():
 			codepanel.split_offset = original_width
 			if pannel_doodad != null : pannel_doodad.queue_free()
 			disabled = false
+			codepanel.dragging_enabled = true
+			%code.editable = true
+			$\"..\".store_layer_param()
 	)
+
+func recontext() -> void:
+	if !window.visible: return
+	window.popup_hide.emit()
+	_pressed()
+
 
 func _process(_delta: float) -> void:
 	if !window.is_visible():return
 	if Vector2(window.position) == window_position:return
 	window_position = window.position
-
 
 func create_panel_doodads():
 	var shader_material = %sprite.material
@@ -579,7 +589,7 @@ func create_panel_doodads():
 	return root
 
 func set_value(param_name:String,param_value:Variant):
-	%sprite.material.set_shader_parameter('%s' % param_name,param_value)
+	%sprite.material.set_shader_parameter(param_name,param_value)
 
 
 func create_element(hint_string:String,type:Variant.Type,default_value:Variant):
@@ -598,7 +608,6 @@ func create_element(hint_string:String,type:Variant.Type,default_value:Variant):
 			if default_value != null: spin.value = default_value
 			if hint_string: 
 				var this_range = get_range_str(hint_string)
-				print(this_range)
 				spin.max_value = this_range.max ; spin.min_value = this_range.min
 			return spin
 		TYPE_BOOL:
@@ -612,6 +621,7 @@ func create_element(hint_string:String,type:Variant.Type,default_value:Variant):
 		TYPE_OBJECT:
 			if hint_string == 'Texture2D':
 				var sampler = sampler_element.new()
+				if default_value != null: sampler.preview.texture = default_value
 				return sampler
 	
 	if type in vector:
@@ -1005,6 +1015,6 @@ scale = Vector2(0.8, 0.8)
 pivot_offset = Vector2(0, 31)
 tooltip_text = "value editor panel"
 focus_mode = 0
-mouse_default_cursor_shape = 16
+mouse_default_cursor_shape = 2
 text = "|<"
 script = SubResource("GDScript_kek77")
