@@ -1,4 +1,4 @@
-[gd_scene load_steps=21 format=3 uid="uid://b2pp5oadsfg0y"]
+[gd_scene load_steps=20 format=3 uid="uid://b2pp5oadsfg0y"]
 
 [ext_resource type="Script" uid="uid://dyqf7pn2ws3l7" path="res://main_scene.gd" id="1_0xm2m"]
 [ext_resource type="Texture2D" uid="uid://c08jidw0wilxt" path="res://icon.svg" id="2_h2yge"]
@@ -7,14 +7,10 @@
 script/source = "extends TextureRect
 
 
-var grid_texture:Texture
 
 func _init() -> void:
 	var grid = GridOverlay.new()
-	grid_texture = grid.create(Vector2(10,10),Vector2(-1,-1),true,0x181919ff,0x202020ff)
-	
-func _ready() -> void:
-	texture = grid_texture
+	texture = grid.create(Vector2(10,10),Vector2(-1,-1),true,0x181919ff,0x202020ff)
 "
 
 [sub_resource type="Shader" id="Shader_0xm2m"]
@@ -61,7 +57,6 @@ func _ready() -> void:
 	highlight.symbol_color = Color('abc9ff')
 	highlight.function_color = Color('57b3ff')
 	highlight.member_variable_color = Color('bce0ff')
-	highlight.member_variable_color = Color('bce0ff')
 	
 	for keyword in keyword_list:
 		var color:Color =  Color('ff8ccc')
@@ -78,6 +73,8 @@ func is_hovered():
 
 func refresh():
 	%error_text.text = shader_loader.get_error_message()
+	%apply.disabled = shader_loader.in_error_state
+	%\"value panel\".disabled = shader_loader.in_error_state
 	if shader_loader.in_error_state:
 		set_error_line(shader_loader.get_error_line()) ; return
 	set_all_lines()
@@ -94,7 +91,7 @@ func set_error_line(line_idx):
 func set_color(line_idx:int,match_color:Color):
 	line_idx = clamp(line_idx,0,get_line_count())
 	var color = get_line_background_color(line_idx)
-	if color == match_color:return
+	if color == match_color: return
 	set_line_background_color(line_idx,match_color)
 
 func _gui_input(_event: InputEvent) -> void:
@@ -210,15 +207,6 @@ var keyword_list =  [
 	\"sampler2D\",
 	\"isampler2D\",
 	\"usampler2D\",
-	\"sampler2DArray\",
-	\"isampler2DArray\",
-	\"usampler2DArray\",
-	\"sampler3D\",
-	\"isampler3D\",
-	\"usampler3D\",
-	\"samplerCube\",
-	\"samplerCubeArray\",
-	\"samplerExternalOES\",
 
 	\"flat\",
 	\"smooth\",
@@ -298,7 +286,8 @@ var keyword_list =  [
 	\"vertex\",
 	'fragment',
 	'null',
-	'TEXTURE_PIXEL_SIZE'
+	'TEXTURE_PIXEL_SIZE',
+	'FRAGCOORD'
 ]
 "
 
@@ -318,27 +307,6 @@ code = "shader_type canvas_item;
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_7mycd"]
 shader = SubResource("Shader_h2yge")
-
-[sub_resource type="GDScript" id="GDScript_1bvp3"]
-script/source = "extends ColorPickerButton
-
-func _ready() -> void:
-	picker_created.connect(
-		func():
-			var picker = get_picker()
-			picker.can_add_swatches = false
-			picker.edit_intensity = false
-			picker.hex_visible = false
-			picker.presets_visible = false
-			picker.color_modes_visible = false
-			
-			picker.picker_shape = ColorPicker.SHAPE_VHS_CIRCLE
-	)
-
-
-func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseButton and event.button_index == 2: DisplayServer.clipboard_set(str(color))
-"
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_0xm2m"]
 
@@ -676,7 +644,7 @@ class color_element extends ColorPickerButton:
 		)
 	
 	func _gui_input(event: InputEvent) -> void:
-		if event is InputEventMouseButton and event.button_index == 2: 
+		if event is InputEventMouseButton and event.button_index == 2 and event.is_pressed():
 			DisplayServer.clipboard_set(str(color))
 
 class sampler_element extends HBoxContainer:
@@ -742,7 +710,7 @@ class vector_element extends HBoxContainer:
 			add_child(spin)
 "
 
-[node name="Node2D" type="Control"]
+[node name="main" type="Control"]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -902,21 +870,6 @@ grow_horizontal = 2
 grow_vertical = 2
 mouse_filter = 2
 theme_override_constants/separation = 4
-
-[node name="margin" type="MarginContainer" parent="Control/Panel/VBoxContainer"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/margin_left = 50
-theme_override_constants/margin_right = 50
-
-[node name="Picker" type="ColorPickerButton" parent="Control/Panel/VBoxContainer/margin"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 35)
-layout_mode = 2
-tooltip_text = "right click to get the color formatted as '(0.0,0.0,0.0,0.0)'"
-focus_mode = 0
-edit_intensity = false
-script = SubResource("GDScript_1bvp3")
 
 [node name="apply" type="Button" parent="Control/Panel/VBoxContainer"]
 unique_name_in_owner = true

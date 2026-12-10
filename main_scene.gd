@@ -1,9 +1,13 @@
 class_name main_scene extends Control
 
 
-const default_project_name = 'untitled project*'
-var current_project_name = default_project_name
-var last_accessed_location = ''
+const default_project_name:String = 'untitled project*'
+var current_project_name:String = default_project_name
+var last_accessed_location:String
+
+var last_exported_image_name:String
+var last_exported_location:String
+
 
 var viewport:Image:
 	get():
@@ -19,11 +23,13 @@ var layers:Array[Layer]
 var last_index:int = -1
 
 var alpha_helper:alpha_fix = alpha_fix.new()
+var undef_layer_param:Array[shader_variant_helper.shader_uniform]
 
 func _ready() -> void:
 	%apply.pressed.connect(rewrite_pass)
 	%layer.pressed.connect(instance_layer)
 	%reset.pressed.connect(set_context)
+	
 	%export.pressed.connect(export_dialog)
 	%save_project.pressed.connect(format_project)
 	%load_project.pressed.connect(load_project)
@@ -54,6 +60,10 @@ func export_dialog():
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	
+	dialog.current_dir = last_exported_location if !last_exported_location.is_empty() \
+	else OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)
+	dialog.current_file = last_exported_image_name
+	
 	var formats = file_utility.get_supported()
 
 	if dialog is FileDialog_web: 
@@ -65,10 +75,12 @@ func export_dialog():
 	
 	dialog.popup()
 	dialog.file_selected.connect(
-		func(path):
+		func(path:String):
 			dialog.call_deferred("queue_free")
 			if path == '':return
 			save_image(path)
+			last_exported_location = path.get_base_dir()
+			last_exported_image_name = path.get_file().get_basename()
 	)
 
 
@@ -244,17 +256,14 @@ func instance_layer(map:Dictionary = {}):
 func get_layer_name(last_known_idx:int):
 	var layer_name = 'Layer %s' % last_known_idx
 	
-	if !current_code.contains('layer_name'): return layer_name
+	if !current_code.contains('//layer_name'): return layer_name
 	
 	var regex = RegEx.new()
-	regex.compile("\\/\\/layer_name = '[\\s\\S]+'")
+	regex.compile("//layer_name = '([\\s\\S]+)'\n")
 	var r_match = regex.search(current_code)
 	
 	if r_match != null:
-		var string = r_match.strings[0]
-		regex.compile("(?<=').+?(?=')")
-		r_match = regex.search(string) #if this ends up as null im killing myself
-		layer_name = r_match.strings[0]
+		layer_name = r_match.strings[-1] #group 2 / last group
 	
 	return layer_name
 
@@ -325,24 +334,37 @@ func set_context(code:String = '', index:int = -1,store:bool = true) -> void:
 	apply_shader()
 
 
+
 #had to do this because the value panel only reacts/applies shader values when its open
 #so it never really knows about layers n stuff, just how to modify it
 func store_layer_param():
-	if !(last_index in range(layers.size())): return
+	var params = shader_variant_helper.runtime_shader_param(%sprite.material)
+	if !(last_index in range(layers.size())): 
+		undef_layer_param = params ; return
+	
+	undef_layer_param.clear()
 	var layer = layers.get(last_index)
 	if layer == null: return
-	layer.stored_param = shader_variant_helper.runtime_shader_param(%sprite.material)
+	layer.stored_param = params
 
 func apply_layer_param():
-	if !(last_index in range(layers.size())): return
+	if !(last_index in range(layers.size())):
+		if undef_layer_param.is_empty(): return
+		assign_params(undef_layer_param)
+		undef_layer_param = shader_variant_helper.runtime_shader_param(%sprite.material)
+		return
+	
 	
 	var layer = layers.get(last_index)
-	var by_name = {}
-	
 	if %sprite.material == null || layer == null: return
 	if layer.stored_param.is_empty(): return
+	assign_params(layer.stored_param)
+	layer.stored_param = shader_variant_helper.runtime_shader_param(%sprite.material)
+
+func assign_params(params:Array[shader_variant_helper.shader_uniform]) -> void:
+	var by_name = {}
 	
-	for param in layer.stored_param:
+	for param in params:
 		by_name[param.name] = param
 	
 	for param in shader_variant_helper.runtime_shader_param(%sprite.material):
@@ -350,7 +372,7 @@ func apply_layer_param():
 		if stored == null: continue
 		if stored.type != param.type: return
 		%sprite.material.set_shader_parameter(param.name,stored.current_value)
-	layer.stored_param = shader_variant_helper.runtime_shader_param(%sprite.material)
+
 
 
 
