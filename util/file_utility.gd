@@ -1,5 +1,7 @@
 class_name file_utility
 
+static var last_accessed_location:String
+
 static var supported_formats:Dictionary[String,format_container] = {
 	'png':format_container.new('load_png_from_buffer','save_png'),
 	'jpg':format_container.new('load_jpg_from_buffer','save_jpg')
@@ -13,7 +15,7 @@ static func get_supported() -> PackedStringArray:
 		formats[i] = format
 	return formats
 
-static func get_dialog(parent:Node) -> Variant:
+static func get_dialog(parent:Node,allow_location_write:bool = true) -> Variant:
 	var dialog = FileDialog.new() 
 	if OS.get_name() == 'Web':
 		dialog.free()
@@ -21,7 +23,12 @@ static func get_dialog(parent:Node) -> Variant:
 	
 	parent.add_child(dialog)
 	dialog.use_native_dialog = true
-
+	
+	if allow_location_write:
+		dialog.file_selected.connect(
+			func(path:String): last_accessed_location = path.get_base_dir()
+		)
+	
 	dialog.close_requested.connect(
 		func(): dialog.call_deferred("queue_free")
 	)

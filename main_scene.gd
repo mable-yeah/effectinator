@@ -55,7 +55,9 @@ func _ready() -> void:
 
 
 func export_dialog():
-	var dialog = file_utility.get_dialog(self)
+	var dialog = file_utility.get_dialog(self,false)
+	#location write needs to be off for this one, because it uses its own variable
+	
 	dialog.title = 'pick a location to save the image'
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
@@ -90,7 +92,7 @@ func project_save_dialog(data:String):
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 	
-	dialog.current_dir = last_accessed_location
+	dialog.current_dir = file_utility.last_accessed_location
 	dialog.current_file = current_project_name
 	
 	dialog.set_filters(['*.eff']) #just bullshitting
@@ -133,7 +135,7 @@ func load_project():
 	dialog.access = FileDialog.ACCESS_FILESYSTEM
 	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 	
-	dialog.current_dir = last_accessed_location
+	dialog.current_dir = file_utility.last_accessed_location
 	dialog.current_file = ('%s.eff' % current_project_name) \
 	if default_project_name != current_project_name else ''
 	
@@ -209,8 +211,10 @@ func save_image(path:String):
 func _process(_delta: float) -> void:
 	$CenterContainer.pivot_offset = $CenterContainer.size/2.0
 	%reset.disabled = last_index == -1
-	DisplayServer.window_set_title('%s | %s' % [current_project_name,monitor()])
-
+	
+	var title_string = ('%s | %s' % [current_project_name,monitor()]) if OS.get_name() != 'Web' else monitor()
+	DisplayServer.window_set_title(title_string)
+	
 func monitor() -> String:
 	if not OS.has_feature("editor"): return 'effectinator!! ^-^'
 	var MEM_PEAK = OS.get_static_memory_peak_usage() 
@@ -259,7 +263,7 @@ func get_layer_name(last_known_idx:int):
 	if !current_code.contains('//layer_name'): return layer_name
 	
 	var regex = RegEx.new()
-	regex.compile("//layer_name = '([\\s\\S]+)'\n")
+	regex.compile("//layer_name = '([\\s\\S]+?)'")
 	var r_match = regex.search(current_code)
 	
 	if r_match != null:
