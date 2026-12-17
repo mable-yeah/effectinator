@@ -78,7 +78,7 @@ static func save_image(path:String,texture:Texture2D):
 	image.clear_mipmaps()
 	image.convert(Image.FORMAT_RGBA8)
 	
-	if path == '':
+	if path.is_empty():
 		var buffer = image.save_png_to_buffer()
 		return Marshalls.raw_to_base64(buffer)
 		#if the path is blank instead send in data, as JS doesnt return paths

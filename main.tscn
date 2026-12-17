@@ -1002,7 +1002,7 @@ theme_override_styles/focus = SubResource("StyleBoxFlat_0xm2m")
 theme_override_styles/read_only = SubResource("StyleBoxFlat_0xm2m")
 theme_override_styles/completion = SubResource("StyleBoxFlat_0xm2m")
 text = "uniform float alpha = 0.5;
-uniform sampler2D hi;
+
 
 void fragment(){
 	COLOR.a = alpha;

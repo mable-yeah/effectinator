@@ -60,7 +60,7 @@ func load_image(path:String):
 	apply_shader()
 
 func save_image(path:String):
-	file_utility.save_image(path,%sprite.texture)
+	return file_utility.save_image(path,%sprite.texture)
 
 
 func _process(_delta: float) -> void:
