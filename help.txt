@@ -1,0 +1,51 @@
+Effectinator is a project by mable d. "yeah"!! 
+%w
+
+shader_type headers are not needed, 
+canvas_item is the default.
+
+screen textures are unsupported.
+vertex() still works within the confines of the 'canvas'
+
+top right opens the "value editor"
+which allows uniforms parameters to be modified with buttons
+(do note these values will not save to .eff / are session specific)
+
+open image -
+drop image onto app
+
+add layer name -
+//layer_name = 'example'
+
+add premade function -
+//include = [function_name,other_one,also_a_func]
+
+change canvas size, multiplicative/padding -
+//canvas_size = [0.0,0.0]
+
+change image size, in pixels -
+//image_size = [0.0,0.0]
+
+merge layer onto image (deletes layer entirely) - 
+apply button + ctrl
+
+pan canvas -
+space bar / left or right click
+on the canvas
+
+copy raw shader code - 
+ctl + s
+
+get next occurance of -
+ctrl + f + highlighted text
+
+toggle comment line -
+ctrl + q + highlighted text/current line
+
+AVAILABLE INCLUDES:
+%s
+
+open source 4 ever <3
+https://github.com/mable-yeah/effectinator
+
+VERSION: %v

@@ -11,7 +11,7 @@ config_version=5
 [application]
 
 config/name="effectinator"
-config/version="1.0.0"
+config/version="1.0.1"
 run/main_scene="uid://b2pp5oadsfg0y"
 config/features=PackedStringArray("4.5", "Forward Plus")
 run/max_fps=60

@@ -1,4 +1,4 @@
-[gd_scene load_steps=20 format=3 uid="uid://b2pp5oadsfg0y"]
+[gd_scene load_steps=24 format=3 uid="uid://b2pp5oadsfg0y"]
 
 [ext_resource type="Script" uid="uid://dyqf7pn2ws3l7" path="res://main_scene.gd" id="1_0xm2m"]
 [ext_resource type="Texture2D" uid="uid://c08jidw0wilxt" path="res://icon.svg" id="2_h2yge"]
@@ -300,12 +300,7 @@ func _process(_delta: float) -> void:
 	visible = text != ''
 "
 
-[sub_resource type="Shader" id="Shader_h2yge"]
-code = "shader_type canvas_item;
-"
-
-[sub_resource type="ShaderMaterial" id="ShaderMaterial_7mycd"]
-shader = SubResource("Shader_h2yge")
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_h2yge"]
 
 [sub_resource type="ShaderMaterial" id="ShaderMaterial_0xm2m"]
 
@@ -316,7 +311,192 @@ bg_color = Color(0, 0, 0, 0.44313726)
 script/source = "extends ScrollContainer
 
 
-func _process(_delta):custom_minimum_size.y = get_window().size.y/1.8
+func _process(_delta):
+	custom_minimum_size.y = get_window().size.y/1.32
+"
+
+[sub_resource type="StyleBoxEmpty" id="StyleBoxEmpty_0xm2m"]
+
+[sub_resource type="GDScript" id="GDScript_efxa6"]
+script/source = "extends Button
+
+var main:main_scene:
+	get():
+		return main_scene.main
+
+func _pressed() -> void:
+	var layers_data:PackedStringArray = []
+	for layer in main.layers:
+		layers_data.push_back(layer.saveify())
+	
+	var image:Image = %sprite.texture.get_image()
+	image.clear_mipmaps()
+	var image_data = {
+		'layers':layers_data,
+		'size':[image.get_size().x,image.get_size().y],
+		'format':image.get_format(),
+		'data':image.get_data().hex_encode(),
+		'hash':hash(image.get_data())
+	}
+	
+	var out = JSON.stringify(image_data,\"   \",false,true)
+	project_save_dialog(out)
+
+func project_save_dialog(data:String):
+	var dialog = file_utility.get_dialog(self)
+	dialog.title = 'pick a location to save the project'
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	
+	dialog.current_dir = file_utility.last_accessed_location
+	dialog.current_file = main.current_project_name
+	
+	dialog.set_filters(['*.eff']) #just bullshitting
+	
+	if dialog is FileDialog_web:
+		dialog.set_data(data)
+	dialog.popup()
+	dialog.file_selected.connect(
+		func(path:String):
+			dialog.call_deferred(\"queue_free\")
+			if path == '':return
+			var file = FileAccess.open(path,FileAccess.WRITE)
+			file.store_string(data) ; file.close()
+			main.current_project_name = path.get_file().get_basename()
+	)
+"
+
+[sub_resource type="GDScript" id="GDScript_4c57u"]
+script/source = "extends Button
+
+var main:main_scene:
+	get():
+		return main_scene.main
+
+func _pressed() -> void:
+	%code.set_caret_line(0) ; %code.set_caret_column(0)
+	var dialog = file_utility.get_dialog(self)
+	dialog.title = 'pick a .eff file'
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+
+	dialog.current_dir = file_utility.last_accessed_location
+	dialog.current_file = ('%s.eff' % main.current_project_name) \\
+	if main.default_project_name != main.current_project_name else ''
+
+	dialog.set_filters(['*.eff']) #just bullshitting
+	dialog.popup()
+	dialog.file_selected.connect(
+	func(path:String):
+		var file_text:String = path ; dialog.call_deferred(\"queue_free\")
+		
+		if !(dialog is FileDialog_web):
+			var file = FileAccess.open(path,FileAccess.READ)
+			if FileAccess.get_open_error() != OK: 
+				print(error_string(FileAccess.get_open_error()))
+				return
+			file_text = file.get_as_text()
+		
+		for layer in main.layers: layer.free()
+		main.layers.clear()
+		
+		var data = file_utility.process_eff_data(file_text)
+		
+		%sprite.texture = data.texture
+		
+		for layer in data.layers:
+			main.instance_layer(layer)
+		
+		main.set_context('',-1,false)
+		main.current_project_name = path.get_file().get_basename()
+	)
+"
+
+[sub_resource type="GDScript" id="GDScript_1bvp3"]
+script/source = "extends Button
+
+var main:main_scene:
+	get():
+		return main_scene.main
+
+#pretty much just load_project but we dont clear anything
+func _pressed() -> void:
+	%code.set_caret_line(0) ; %code.set_caret_column(0)
+	var dialog = file_utility.get_dialog(self)
+	dialog.title = 'pick a .eff file to append'
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+
+	dialog.current_dir = file_utility.last_accessed_location
+	dialog.current_file = ('%s.eff' % main.current_project_name) \\
+	if main.default_project_name != main.current_project_name else ''
+	
+	dialog.set_filters(['*.eff'])
+	dialog.popup()
+	dialog.file_selected.connect(
+	func(path:String):
+		var file_text:String = path ; dialog.call_deferred(\"queue_free\")
+		
+		if !(dialog is FileDialog_web):
+			var file = FileAccess.open(path,FileAccess.READ)
+			if FileAccess.get_open_error() != OK: 
+				print(error_string(FileAccess.get_open_error()))
+				return
+			file_text = file.get_as_text()
+		
+		var data = file_utility.process_eff_data(file_text)
+		append_layer_dialog(data.layers)
+		
+		main.current_project_name = path.get_file().get_basename()
+	)
+
+func append_layer_dialog(layers:Array):
+	var accept := AcceptDialog.new()
+	accept.popup_window = false
+	accept.borderless = false ; accept.unresizable = true
+	accept.size = Vector2(250,400)
+	accept.title = 'select layers to append'
+	add_child(accept)
+	
+	accept.popup_centered()
+	accept.close_requested.connect(func():accept.queue_free())
+	
+	var backing = ColorRect.new()
+	var scroll_container = ScrollContainer.new()
+	var list = VBoxContainer.new()
+	
+	backing.color = '00000091'
+	backing.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scroll_container.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll_container.size = accept.size
+	list.size = accept.size
+	
+	accept.add_child(backing)
+	accept.add_child(scroll_container)
+	scroll_container.add_child(list)
+	
+	var items = {}
+	
+	for layer in layers:
+		var toggle = append_toggle.new(layer.name)
+		list.add_child(toggle)
+		items[toggle] = layer
+	
+	start_append(accept,items)
+
+func start_append(accept:AcceptDialog,items:Dictionary):
+	await accept.confirmed
+	for item in items.keys():
+		var data = items[item]
+		if !item.button_pressed: continue
+		main.instance_layer(data)
+
+class append_toggle extends CheckBox:
+	func _init(layer_name:String):
+		text = layer_name
+		var unchecked = get_theme_icon('checked_disabled')
+		add_theme_icon_override('unchecked',unchecked) #the default one is hard to see
+		focus_mode = Control.FOCUS_NONE
 "
 
 [sub_resource type="GDScript" id="GDScript_5vw27"]
@@ -391,66 +571,67 @@ func import_poppup(accept:AcceptDialog,shader_code:String):
 	%code.text_changed.emit()
 "
 
+[sub_resource type="GDScript" id="GDScript_dg77c"]
+script/source = "extends Button
+
+var main:main_scene:
+	get():
+		return main_scene.main
+
+func _pressed() -> void:
+	var dialog = file_utility.get_dialog(self,false)
+	#location write needs to be off for this one, because it uses its own variable
+	
+	dialog.title = 'pick a location to save the image'
+	dialog.access = FileDialog.ACCESS_FILESYSTEM
+	dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+	
+	dialog.current_dir = main.last_exported_location if !main.last_exported_location.is_empty() \\
+	else OS.get_system_dir(OS.SYSTEM_DIR_PICTURES)
+	dialog.current_file = main.last_exported_image_name
+	
+	var formats = file_utility.get_supported()
+
+	if dialog is FileDialog_web: 
+		formats.resize(1) ; dialog.set_data(main.save_image(''))
+		
+	
+	dialog.set_filters(formats)
+	
+	
+	dialog.popup()
+	dialog.file_selected.connect(
+		func(path:String):
+			dialog.call_deferred(\"queue_free\")
+			if path == '':return
+			main.save_image(path)
+			main.last_exported_location = path.get_base_dir()
+			main.last_exported_image_name = path.get_file().get_basename()
+	)
+"
+
 [sub_resource type="GDScript" id="GDScript_7mycd"]
 script/source = "extends Button
 
-
-var help_text = \"\"\"Effectinator is a project by mable d. \"yeah\"!! 
-%w
-shader_type headers are not needed,
-screen textures will not work as intended
-
-vertex() can be used to manipulate scale
-within the image
-
-top right is the \"value editor\"
-which allows the shader params to be modified without code as long as they are uniforms
-(do note these values will not save to .eff / are session specific)
-
-open image -
-drop image onto app
-
-add layer name -
-//layer_name = 'example'
-
-add premade function -
-//include = [function_name,other_one,also_a_func]
-
-change canvas size, multiplicative/padding -
-//canvas_size = [0.0,0.0]
-
-change image size, in pixels -
-//image_size = [0.0,0.0]
-
-merge layer onto image (deletes layer entirely) - 
-apply button + ctrl
-
-copy raw shader code - 
-ctl + s
-
-get next occurance of -
-ctrl + f + highlighted text
-
-toggle comment line -
-ctrl + q + highlighted text/current line
-
-AVAILABLE INCLUDES:
-%s
-
-open source 4 ever <3
-https://github.com/mable-yeah/effectinator
-
-VERSION: %v
-\"\"\"
+var help_exists = false
+var help_text = ''
 
 var version = ProjectSettings.get_setting('application/config/version')
 
 var web_note = 'note: the web build has missing features compared to a compiled desktop build.
 (such as web lacking godotshader.com imports and generally being slower)\\n'
 
+func _init() -> void:
+	var help_file = FileAccess.open('res://help.txt',FileAccess.READ)
+	help_text = help_file.get_as_text()
+
 
 func _pressed() -> void:
+	if help_exists: return
+	
+	help_exists = true
 	var window := Popup.new()
+	window.popup_window = false
 	window.borderless = false ; window.unresizable = false
 	window.size = Vector2(450,400)
 	window.title = 'about effectinator / help'
@@ -469,13 +650,18 @@ func _pressed() -> void:
 	
 	window.add_child(label)
 	window.popup_centered()
-	window.popup_hide.connect(func(): window.queue_free())
+	window.popup_hide.connect(func(): 
+		window.queue_free()
+		help_exists = false
+		)
+	
+	
 "
 
 [sub_resource type="GDScript" id="GDScript_kek77"]
 script/source = "extends Button
 
-@onready var codepanel = $\"../codepanel\"
+@onready var codepanel = $\"../code panel\"
 
 var window := Popup.new()
 var window_position := Vector2.ZERO
@@ -483,7 +669,7 @@ var window_position := Vector2.ZERO
 const vector = [TYPE_VECTOR2,TYPE_VECTOR3,TYPE_VECTOR4,TYPE_VECTOR2I,TYPE_VECTOR3,TYPE_VECTOR4I]
 
 func _init():
-	window.borderless = false ; window.unresizable = false
+	window.borderless = false ; window.unresizable = true
 	window.title = 'value editor'
 	self.add_child(window)
 
@@ -726,7 +912,7 @@ focus_mode = 1
 mouse_filter = 2
 script = ExtResource("1_0xm2m")
 
-[node name="TextureRect" type="TextureRect" parent="."]
+[node name="grid" type="TextureRect" parent="."]
 texture_repeat = 2
 layout_mode = 1
 anchors_preset = 15
@@ -738,23 +924,35 @@ mouse_filter = 2
 stretch_mode = 4
 script = SubResource("GDScript_h2yge")
 
-[node name="CenterContainer" type="CenterContainer" parent="."]
+[node name="image view" type="Control" parent="."]
+layout_mode = 1
+anchors_preset = 8
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+grow_horizontal = 2
+grow_vertical = 2
+
+[node name="center container" type="CenterContainer" parent="image view"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
+offset_right = 2.0
+offset_bottom = 2.0
 grow_horizontal = 2
 grow_vertical = 2
 pivot_offset = Vector2(576, 324)
 
-[node name="viewport container" type="SubViewportContainer" parent="CenterContainer"]
+[node name="viewport container" type="SubViewportContainer" parent="image view/center container"]
 texture_filter = 1
 material = SubResource("ShaderMaterial_lquwl")
 layout_mode = 2
 focus_mode = 0
 mouse_filter = 2
 
-[node name="SubViewport" type="SubViewport" parent="CenterContainer/viewport container"]
+[node name="SubViewport" type="SubViewport" parent="image view/center container/viewport container"]
 unique_name_in_owner = true
 disable_3d = true
 transparent_bg = true
@@ -762,7 +960,7 @@ handle_input_locally = false
 size = Vector2i(2, 2)
 render_target_update_mode = 4
 
-[node name="Container" type="Control" parent="CenterContainer/viewport container/SubViewport"]
+[node name="Container" type="Control" parent="image view/center container/viewport container/SubViewport"]
 layout_mode = 3
 anchors_preset = 8
 anchor_left = 0.5
@@ -772,27 +970,28 @@ anchor_bottom = 0.5
 grow_horizontal = 2
 grow_vertical = 2
 
-[node name="sprite" type="Sprite2D" parent="CenterContainer/viewport container/SubViewport/Container"]
+[node name="sprite" type="Sprite2D" parent="image view/center container/viewport container/SubViewport/Container"]
 unique_name_in_owner = true
 texture_filter = 4
 material = SubResource("ShaderMaterial_h2yge")
 texture = ExtResource("2_h2yge")
 
-[node name="codepanel" type="HSplitContainer" parent="."]
+[node name="code panel" type="HSplitContainer" parent="."]
 custom_minimum_size = Vector2(500, 0)
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 offset_left = 208.0
+offset_top = 22.0
 grow_horizontal = 2
 grow_vertical = 2
 split_offset = 655
 
-[node name="Container" type="Container" parent="codepanel"]
+[node name="Container" type="Container" parent="code panel"]
 layout_mode = 2
 
-[node name="code" type="CodeEdit" parent="codepanel"]
+[node name="code" type="CodeEdit" parent="code panel"]
 unique_name_in_owner = true
 z_index = 4096
 material = SubResource("ShaderMaterial_1bvp3")
@@ -803,6 +1002,7 @@ theme_override_styles/focus = SubResource("StyleBoxFlat_0xm2m")
 theme_override_styles/read_only = SubResource("StyleBoxFlat_0xm2m")
 theme_override_styles/completion = SubResource("StyleBoxFlat_0xm2m")
 text = "uniform float alpha = 0.5;
+uniform sampler2D hi;
 
 void fragment(){
 	COLOR.a = alpha;
@@ -829,7 +1029,7 @@ auto_brace_completion_enabled = true
 auto_brace_completion_highlight_matching = true
 script = SubResource("GDScript_0xm2m")
 
-[node name="error_text" type="Label" parent="codepanel/code"]
+[node name="error_text" type="Label" parent="code panel/code"]
 unique_name_in_owner = true
 z_index = 4096
 z_as_relative = false
@@ -850,15 +1050,16 @@ horizontal_alignment = 1
 text_overrun_behavior = 3
 script = SubResource("GDScript_272bh")
 
-[node name="Control" type="Control" parent="."]
-material = SubResource("ShaderMaterial_7mycd")
+[node name="side panel" type="Control" parent="."]
 custom_minimum_size = Vector2(200, 0)
 layout_mode = 1
 anchors_preset = 9
 anchor_bottom = 1.0
+offset_top = 22.0
+offset_right = 200.0
 grow_vertical = 2
 
-[node name="Panel" type="Panel" parent="Control"]
+[node name="Panel" type="Panel" parent="side panel"]
 custom_minimum_size = Vector2(200, 0)
 layout_mode = 1
 anchors_preset = 9
@@ -866,7 +1067,7 @@ anchor_bottom = 1.0
 grow_vertical = 2
 mouse_filter = 2
 
-[node name="VBoxContainer" type="VBoxContainer" parent="Control/Panel"]
+[node name="VBoxContainer" type="VBoxContainer" parent="side panel/Panel"]
 layout_mode = 1
 anchors_preset = 15
 anchor_right = 1.0
@@ -876,74 +1077,116 @@ grow_vertical = 2
 mouse_filter = 2
 theme_override_constants/separation = 4
 
-[node name="apply" type="Button" parent="Control/Panel/VBoxContainer"]
+[node name="HSeparator" type="HSeparator" parent="side panel/Panel/VBoxContainer"]
+layout_mode = 2
+theme_override_constants/separation = 8
+theme_override_styles/separator = SubResource("StyleBoxEmpty_h2yge")
+
+[node name="apply" type="Button" parent="side panel/Panel/VBoxContainer"]
 unique_name_in_owner = true
 material = SubResource("ShaderMaterial_0xm2m")
 layout_mode = 2
-tooltip_text = "applies  the current context onto the image
+tooltip_text = "applies the current context onto the image
 "
 focus_mode = 0
 text = "apply"
 
-[node name="layer" type="Button" parent="Control/Panel/VBoxContainer"]
+[node name="layer" type="Button" parent="side panel/Panel/VBoxContainer"]
 unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "adds a layer containing the current context, reguardless if you're in another context"
 focus_mode = 0
 text = "add layer"
 
-[node name="reset" type="Button" parent="Control/Panel/VBoxContainer"]
+[node name="reset" type="Button" parent="side panel/Panel/VBoxContainer"]
 unique_name_in_owner = true
 layout_mode = 2
 tooltip_text = "clears the current context"
 focus_mode = 0
 text = "exit contex"
 
-[node name="sub scroll" type="ScrollContainer" parent="Control/Panel/VBoxContainer"]
-custom_minimum_size = Vector2(0, 350)
+[node name="sub scroll" type="ScrollContainer" parent="side panel/Panel/VBoxContainer"]
+custom_minimum_size = Vector2(0, 480)
 layout_mode = 2
 theme_override_styles/panel = SubResource("StyleBoxFlat_h2yge")
 script = SubResource("GDScript_lquwl")
 
-[node name="layer_list" type="VBoxContainer" parent="Control/Panel/VBoxContainer/sub scroll"]
+[node name="layer_list" type="VBoxContainer" parent="side panel/Panel/VBoxContainer/sub scroll"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(200, 0)
 layout_mode = 2
 size_flags_horizontal = 6
 
-[node name="import" type="Button" parent="Control/Panel/VBoxContainer"]
-unique_name_in_owner = true
-material = SubResource("ShaderMaterial_0xm2m")
-layout_mode = 2
-tooltip_text = "imports from godot shaders"
-focus_mode = 0
-text = "import"
-script = SubResource("GDScript_5vw27")
+[node name="header" type="Control" parent="."]
+clip_contents = true
+layout_mode = 1
+anchors_preset = 10
+anchor_right = 1.0
+offset_bottom = 22.0
+grow_horizontal = 2
+mouse_filter = 1
 
-[node name="export" type="Button" parent="Control/Panel/VBoxContainer"]
-unique_name_in_owner = true
-material = SubResource("ShaderMaterial_0xm2m")
-layout_mode = 2
-tooltip_text = "exports the current image as '.png/jpg'"
-focus_mode = 0
-text = "export"
+[node name="backing" type="ColorRect" parent="header"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+color = Color(0, 0, 0, 0.5686275)
 
-[node name="save_project" type="Button" parent="Control/Panel/VBoxContainer"]
-unique_name_in_owner = true
+[node name="hbox" type="HBoxContainer" parent="header"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+theme_override_constants/separation = 10
+
+[node name="split" type="VSeparator" parent="header/hbox"]
 layout_mode = 2
-tooltip_text = "saves the current project as a whole"
+theme_override_constants/separation = 10
+theme_override_styles/separator = SubResource("StyleBoxEmpty_0xm2m")
+
+[node name="save_project" type="Button" parent="header/hbox"]
+layout_mode = 2
+tooltip_text = "saves the current project layers as '.eff'"
 focus_mode = 0
 text = "save project"
+script = SubResource("GDScript_efxa6")
 
-[node name="load_project" type="Button" parent="Control/Panel/VBoxContainer"]
-unique_name_in_owner = true
+[node name="load_project" type="Button" parent="header/hbox"]
 layout_mode = 2
 tooltip_text = "loads a project from a '.eff' file"
 focus_mode = 0
 text = "load project"
+script = SubResource("GDScript_4c57u")
+
+[node name="append_project" type="Button" parent="header/hbox"]
+layout_mode = 2
+tooltip_text = "appends individual layers from a '.eff'"
+focus_mode = 0
+text = "append project"
+script = SubResource("GDScript_1bvp3")
+
+[node name="import_shader" type="Button" parent="header/hbox"]
+material = SubResource("ShaderMaterial_0xm2m")
+layout_mode = 2
+tooltip_text = "imports a shader from 'godotshaders.com' links"
+focus_mode = 0
+text = "import shader"
+script = SubResource("GDScript_5vw27")
+
+[node name="export_image" type="Button" parent="header/hbox"]
+material = SubResource("ShaderMaterial_0xm2m")
+layout_mode = 2
+tooltip_text = "exports the current image as '.png/jpg'"
+focus_mode = 0
+text = "export image"
+script = SubResource("GDScript_dg77c")
 
 [node name="help" type="Button" parent="."]
-unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0

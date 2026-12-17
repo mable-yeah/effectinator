@@ -15,6 +15,7 @@ function getFile() {
 				  {
 					description: "custom file",
 					accept: { "application/x-myapp-data": filters },
+					startIn:"documents"
 				  },
 				],
 			};	
@@ -61,8 +62,13 @@ function getFile() {
 			loaded(reader.result);
 		}
 		);
-		reader.readAsText(file);
 		
+		//thank you javascript for still being stupid.. - mae 12/17/2026
+		if (file.type.startsWith("image/png") || file.type.startsWith("image/jpeg")){
+			reader.readAsDataURL(file);
+		} else {
+			reader.readAsText(file);
+		}
 	}
 	
 	input.addEventListener('cancel', () => {

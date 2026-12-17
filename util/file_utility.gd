@@ -16,10 +16,14 @@ static func get_supported() -> PackedStringArray:
 	return formats
 
 static func get_dialog(parent:Node,allow_location_write:bool = true) -> Variant:
-	var dialog = FileDialog.new() 
+	if last_accessed_location.is_empty():
+		last_accessed_location = OS.get_system_dir(OS.SYSTEM_DIR_DOCUMENTS)
+	
+	var dialog = FileDialog.new()
+	
 	if OS.get_name() == 'Web':
 		dialog.free()
-		dialog =  FileDialog_web.new()
+		dialog = FileDialog_web.new()
 	
 	parent.add_child(dialog)
 	dialog.use_native_dialog = true
@@ -38,6 +42,7 @@ static func get_dialog(parent:Node,allow_location_write:bool = true) -> Variant:
 	return dialog
 
 static func load_image(path:String) -> Texture2D:
+	if path.begins_with('data:image/'): return load_image_base64(path)
 	if !FileAccess.file_exists(path): printerr("file doesn't exist %s" % path.get_basename()) ; return null
 	var Read = FileAccess.open(path,FileAccess.READ)
 	if Read == null: printerr(error_string(FileAccess.get_open_error())) ; return null
@@ -57,8 +62,16 @@ static func load_image(path:String) -> Texture2D:
 	
 	return texture
 
+static func load_image_base64(image_data:String) -> Texture2D:
+	var image = Image.new()
+	var buffer = image_data.split(",")[1]
+	var Data = Marshalls.base64_to_raw(buffer)
+	var Read = image.load_png_from_buffer(Data)
+	
+	if Read != OK:
+		return null
+	return ImageTexture.create_from_image(image)
 
-#
 
 static func save_image(path:String,texture:Texture2D):
 	var image:Image = texture.get_image()
@@ -78,6 +91,44 @@ static func save_image(path:String,texture:Texture2D):
 	var save_call = image.call(function.write,path)
 	
 	if save_call != Error.OK: print(error_string(save_call))
+
+
+static func process_eff_data(raw_data:String):
+	var data:Dictionary = JSON.parse_string(raw_data)
+	var stored_layers:Array = data.get('layers',[])
+	var image_data:PackedByteArray = data.get('data',PackedByteArray([0,0,0,0]).hex_encode()).hex_decode()
+	var image_size:Array = data.get('size',[0.0,0.0])
+	var image_hash:int = data.get('hash',hash(image_data)) 
+	#if there is no hash, just trust the image
+	
+	var format:Image.Format = data.get('format',5) as Image.Format
+	
+	if hash(image_data) != image_hash: 
+		printerr('mismatching hash, image data may be malformed')
+		return 
+	
+	image_size.resize(2)
+	if image_size.has(null): image_size[image_size.find(null)] = 0.0
+	
+	var image = Image.create_from_data(image_size[0],image_size[1],false,format,image_data)
+	image.generate_mipmaps()
+	
+	var texture = ImageTexture.create_from_image(image)
+	var parsed_layers = []
+	
+	for layer in stored_layers:
+		layer = JSON.parse_string(layer)
+		if !(layer is Dictionary): continue
+		parsed_layers.append(layer)
+	
+	
+	return {
+		'texture':texture,
+		'layers':parsed_layers
+	}
+	
+
+
 
 class format_container:
 	#both of these method strings should exist in Image

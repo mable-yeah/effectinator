@@ -23,6 +23,9 @@ var JS_instance:JavaScriptObject
 
 var data_in:String
 
+var current_dir:String
+var current_file:String
+
 var selected_callback:JavaScriptObject
 var cancelled_callback:JavaScriptObject
 
@@ -46,8 +49,9 @@ func _init():
 	JS_instance.setCancelled(cancelled_callback)
 
 func selected(...args):
-	if args.is_empty(): file_selected.emit('') ; return 
+	if args.is_empty(): file_selected.emit('') ; return
 	file_selected.emit(args[0].front())
+#
 
 
 func cancelled(_args):
