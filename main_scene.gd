@@ -34,6 +34,7 @@ func _ready() -> void:
 	%save_project.pressed.connect(format_project)
 	%load_project.pressed.connect(load_project)
 	
+	
 	%code.text_changed.connect(
 		func():
 			var index = last_index ; var text = %code.text
@@ -42,9 +43,8 @@ func _ready() -> void:
 			if last_index != index:
 				%"value panel".disabled = false ; return
 			if %code.text != text: return
-			
-			%"value panel".disabled = false
 			apply_shader()
+			
 	)
 	
 	get_window().files_dropped.connect(on_file_dropped)
@@ -235,6 +235,7 @@ func apply_shader(shader_code:String = current_code,idx:int = last_index):
 		layer.set_layer_name(get_layer_name(layer.index))
 	apply_layer_param()
 	%"value panel".recontext()
+	%"value panel".disabled = shader_loader.in_error_state
 
 func instance_layer(map:Dictionary = {}):
 	last_index = layers.size()
@@ -335,6 +336,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func set_context(code:String = '', index:int = -1,store:bool = true) -> void:
 	if store: store_layer_param()
 	current_code = code ; last_index = index
+	%code.clear_undo_history()
 	apply_shader()
 
 

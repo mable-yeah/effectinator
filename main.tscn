@@ -74,7 +74,6 @@ func is_hovered():
 func refresh():
 	%error_text.text = shader_loader.get_error_message()
 	%apply.disabled = shader_loader.in_error_state
-	%\"value panel\".disabled = shader_loader.in_error_state
 	if shader_loader.in_error_state:
 		set_error_line(shader_loader.get_error_line()) ; return
 	set_all_lines()
@@ -649,6 +648,7 @@ class color_element extends ColorPickerButton:
 			DisplayServer.clipboard_set(str(color))
 
 class sampler_element extends HBoxContainer:
+	static var sampler_dir:String
 	signal on_edit(value)
 	var preview := TextureRect.new()
 	var button := Button.new()
@@ -665,20 +665,24 @@ class sampler_element extends HBoxContainer:
 		add_child(preview)
 		add_child(button)
 		button.pressed.connect(image_dialog)
-
+	
 	func image_dialog():
-		var dialog = file_utility.get_dialog(self)
+		if sampler_dir.is_empty():
+			sampler_dir = file_utility.last_accessed_location
+		
+		var dialog = file_utility.get_dialog(self,false)
 		dialog.title = 'pick an image file'
 		dialog.access = FileDialog.ACCESS_FILESYSTEM
 		dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-		dialog.current_dir = file_utility.last_accessed_location
+		dialog.current_dir = sampler_dir
 		var formats = file_utility.get_supported()
 		dialog.set_filters(formats)
 		dialog.popup()
-		dialog.file_selected.connect(func(path):
+		dialog.file_selected.connect(func(path:String):
 			var texture = file_utility.load_image(path)
 			preview.texture = texture
 			on_edit.emit(texture)
+			sampler_dir = path.get_base_dir()
 		)
 
 class vector_element extends HBoxContainer:

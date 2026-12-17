@@ -200,6 +200,11 @@ vec3 saturate(vec3 rgb, float adjustment)
     return mix(intensity, rgb, adjustment);
 }
 ",
+'contrast':
+'vec3 contrast(vec3 col,float ctrst){
+	return (col - 0.5) * ctrst + 0.5;
+}
+',
 
 'HSV':"
 vec3 rgb2hsv(vec3 c)
