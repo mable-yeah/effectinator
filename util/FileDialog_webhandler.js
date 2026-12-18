@@ -64,7 +64,7 @@ function getFile() {
 		);
 		
 		//thank you javascript for still being stupid.. - mae 12/17/2026
-		if (file.type.startsWith("image/png") || file.type.startsWith("image/jpeg")){
+		if (file.type.startsWith("image/png") || file.type.startsWith("image/jpeg") || file.type.startsWith("image/jpg")){
 			reader.readAsDataURL(file);
 		} else {
 			reader.readAsText(file);

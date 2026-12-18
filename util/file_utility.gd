@@ -4,7 +4,7 @@ static var last_accessed_location:String
 
 static var supported_formats:Dictionary[String,format_container] = {
 	'png':format_container.new('load_png_from_buffer','save_png'),
-	'jpg':format_container.new('load_jpg_from_buffer','save_jpg')
+	'jpg':format_container.new('load_jpg_from_buffer','save_jpg'),
 }
 
 static func get_supported() -> PackedStringArray:
@@ -54,22 +54,27 @@ static func load_image(path:String) -> Texture2D:
 	if function == null: 
 		printerr('could not find a valid read function for "%s"' % path.get_extension())
 		return null
+	
 	image.call(function.read,Data)
 	Read.close()
-	
 	image.generate_mipmaps()
-	var texture = ImageTexture.create_from_image(image)
-	
-	return texture
+	return ImageTexture.create_from_image(image)
 
 static func load_image_base64(image_data:String) -> Texture2D:
 	var image = Image.new()
-	var buffer = image_data.split(",")[1]
-	var Data = Marshalls.base64_to_raw(buffer)
-	var Read = image.load_png_from_buffer(Data)
+	var buffer := image_data.split(",")
+	var type = buffer[0].trim_prefix('data:image/').trim_suffix(';base64')
+	var Data = Marshalls.base64_to_raw(buffer[1])
 	
-	if Read != OK:
+	if type == 'jpeg': type = 'jpg'
+	
+	var function = supported_formats.get(type,null)
+	if function == null: 
+		printerr('could not find a valid read function for "%s"' % type)
 		return null
+	
+	image.call(function.read,Data)
+	image.generate_mipmaps()
 	return ImageTexture.create_from_image(image)
 
 
